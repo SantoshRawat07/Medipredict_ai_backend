@@ -1,4 +1,7 @@
-import math
+import os
+import pickle
+
+import numpy as np
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -12,110 +15,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DISEASES = [
-    {
-        "name": "Influenza",
-        "symptoms": ["fever", "cough", "fatigue", "body pain", "headache", "chills"],
-        "description": "A contagious respiratory illness caused by influenza viruses.",
-        "severity": "Moderate",
-        "prevention": ["Annual flu vaccine", "Frequent hand washing", "Rest and hydration"],
-    },
-    {
-        "name": "Malaria",
-        "symptoms": ["fever", "chills", "sweating", "headache", "nausea", "fatigue"],
-        "description": "A serious mosquito-borne disease caused by Plasmodium parasites.",
-        "severity": "High",
-        "prevention": ["Use mosquito nets", "Antimalarial medication", "Avoid stagnant water"],
-    },
-    {
-        "name": "Dengue",
-        "symptoms": ["fever", "headache", "joint pain", "rash", "nausea", "body pain"],
-        "description": "A mosquito-borne viral infection causing severe flu-like illness.",
-        "severity": "High",
-        "prevention": ["Eliminate standing water", "Use repellents", "Wear long sleeves"],
-    },
-    {
-        "name": "Diabetes",
-        "symptoms": ["excessive thirst", "frequent urination", "fatigue", "blurred vision", "weight loss"],
-        "description": "A chronic condition where the body cannot properly regulate blood sugar levels.",
-        "severity": "High",
-        "prevention": ["Healthy diet", "Regular exercise", "Weight management"],
-    },
-    {
-        "name": "Tuberculosis",
-        "symptoms": ["cough", "weight loss", "night sweats", "fatigue", "chest pain", "fever"],
-        "description": "A serious bacterial infection primarily affecting the lungs.",
-        "severity": "High",
-        "prevention": ["BCG vaccination", "Good ventilation", "Avoid prolonged exposure"],
-    },
-    {
-        "name": "Asthma",
-        "symptoms": ["wheezing", "shortness of breath", "chest pain", "cough", "fatigue"],
-        "description": "A chronic respiratory condition causing airway inflammation and narrowing.",
-        "severity": "Moderate",
-        "prevention": ["Avoid triggers", "Use prescribed inhalers", "Monitor air quality"],
-    },
-    {
-        "name": "Typhoid",
-        "symptoms": ["fever", "headache", "fatigue", "nausea", "body pain", "weight loss"],
-        "description": "A bacterial infection caused by Salmonella Typhi spread through contaminated food and water.",
-        "severity": "High",
-        "prevention": ["Safe drinking water", "Typhoid vaccination", "Strict food hygiene"],
-    },
-    {
-        "name": "Common Cold",
-        "symptoms": ["cough", "headache", "fatigue", "fever", "sneezing", "runny nose"],
-        "description": "A mild viral infection of the upper respiratory tract.",
-        "severity": "Low",
-        "prevention": ["Wash hands frequently", "Avoid close contact with sick people", "Stay hydrated"],
-    },
-    {
-        "name": "Migraine",
-        "symptoms": ["headache", "nausea", "dizziness", "fatigue", "sensitivity to light"],
-        "description": "A neurological disorder causing recurrent severe headaches often with nausea.",
-        "severity": "Moderate",
-        "prevention": ["Regular sleep schedule", "Stay hydrated", "Identify and avoid personal triggers"],
-    },
-    {
-        "name": "Pneumonia",
-        "symptoms": ["fever", "cough", "chest pain", "shortness of breath", "fatigue", "chills"],
-        "description": "An infection that inflames air sacs in one or both lungs, which may fill with fluid.",
-        "severity": "High",
-        "prevention": ["Pneumococcal vaccination", "Avoid smoking", "Wash hands regularly"],
-    },
-    {
-        "name": "Hypertension",
-        "symptoms": ["headache", "dizziness", "chest pain", "shortness of breath", "fatigue"],
-        "description": "A chronic condition where blood pressure in the arteries is persistently elevated.",
-        "severity": "High",
-        "prevention": ["Reduce salt intake", "Regular exercise", "Limit alcohol and quit smoking"],
-    },
-    {
-        "name": "Anemia",
-        "symptoms": ["fatigue", "dizziness", "shortness of breath", "headache", "weight loss"],
-        "description": "A condition where you lack enough healthy red blood cells to carry oxygen to your tissues.",
-        "severity": "Moderate",
-        "prevention": ["Iron-rich diet", "Vitamin B12 supplements", "Regular health checkups"],
-    },
-]
+# ── Load the trained model bundle at startup ──────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODEL_PATH = os.path.join(BASE_DIR, "model", "disease_model.pkl")
 
-# ── IDF: rare symptoms carry more weight ──────────────────────────────────────
+try:
+    with open(MODEL_PATH, "rb") as f:
+        _bundle = pickle.load(f)
+except FileNotFoundError as exc:
+    raise RuntimeError(
+        f"Trained model not found at {MODEL_PATH}. "
+        "Run `python main.py` (or training/train.py) to generate it before starting the API."
+    ) from exc
 
-def build_idf(diseases: list[dict]) -> dict[str, float]:
-    total = len(diseases)
-    symptom_doc_count: dict[str, int] = {}
-    for disease in diseases:
-        for symptom in set(disease["symptoms"]):
-            symptom_doc_count[symptom] = symptom_doc_count.get(symptom, 0) + 1
-    return {
-        symptom: math.log((total + 1) / (count + 1)) + 1.0
-        for symptom, count in symptom_doc_count.items()
-    }
+MODEL = _bundle["model"]
+LABEL_ENCODER = _bundle["label_encoder"]
+SYMPTOM_COLS = _bundle["symptom_cols"]
+DISEASE_META = _bundle["disease_meta"]
 
-IDF = build_idf(DISEASES)
+# Map a cleaned symptom string -> its index in the model's input vector
+_COL_INDEX = {col.strip().lower(): i for i, col in enumerate(SYMPTOM_COLS)}
 
-# ── Synonym normalizer ────────────────────────────────────────────────────────
-
+# ── Synonym normalizer (loose phrasing -> canonical symptom name) ────────────
 SYNONYMS: dict[str, str] = {
     "high fever": "fever", "mild fever": "fever", "temperature": "fever",
     "muscle pain": "body pain", "muscle ache": "body pain", "body ache": "body pain",
@@ -135,70 +56,73 @@ SYNONYMS: dict[str, str] = {
     "blocked nose": "runny nose", "stuffy nose": "runny nose",
 }
 
+
 def normalize(symptom: str) -> str:
-    s = symptom.lower().strip()
+    s = symptom.strip().lower()
     return SYNONYMS.get(s, s)
 
-# ── TF-IDF scoring ────────────────────────────────────────────────────────────
 
-def tfidf_score(patient_symptoms: list[str], disease: dict) -> float:
-    disease_symptoms = set(disease["symptoms"])
-    matched = [s for s in patient_symptoms if s in disease_symptoms]
-    if not matched:
-        return 0.0
-    matched_weight = sum(IDF.get(s, 1.0) for s in matched)
-    max_weight = sum(IDF.get(s, 1.0) for s in disease_symptoms)
-    recall = matched_weight / max_weight
-    precision = len(matched) / len(patient_symptoms)
-    if recall + precision == 0:
-        return 0.0
-    return 2 * (recall * precision) / (recall + precision)
+def symptoms_to_vector(raw_symptoms: list[str]) -> tuple[np.ndarray, bool]:
+    vec = np.zeros(len(SYMPTOM_COLS), dtype=int)
+    matched_any = False
+    for raw in raw_symptoms:
+        idx = _COL_INDEX.get(normalize(raw))
+        if idx is not None:
+            vec[idx] = 1
+            matched_any = True
+    return vec.reshape(1, -1), matched_any
 
-def to_confidence(score: float, rank: int) -> int:
-    if score <= 0:
-        return 0
-    shifted = (score - 0.35) * 10
-    sigmoid = 1 / (1 + math.exp(-shifted))
-    confidence = 20 + sigmoid * 76
-    confidence -= rank * 4
-    return max(20, min(96, round(confidence)))
 
-def predict_diseases(raw_symptoms: list[str]) -> list[dict]:
-    patient_symptoms = list({normalize(s) for s in raw_symptoms})
-    scored = [
-        (disease, tfidf_score(patient_symptoms, disease))
-        for disease in DISEASES
-    ]
-    scored = [(d, s) for d, s in scored if s > 0]
-    scored.sort(key=lambda x: x[1], reverse=True)
-    return [
-        {"disease": disease, "confidence": to_confidence(score, rank)}
-        for rank, (disease, score) in enumerate(scored[:3])
-        if to_confidence(score, rank) >= 20
-    ]
+def predict_diseases(raw_symptoms: list[str], top_n: int = 3) -> list[dict]:
+    vec, matched_any = symptoms_to_vector(raw_symptoms)
+    if not matched_any:
+        return []
+
+    proba = MODEL.predict_proba(vec)[0]
+    top_idx = proba.argsort()[::-1][:top_n]
+
+    results = []
+    for idx in top_idx:
+        prob = float(proba[idx])
+        if prob <= 0:
+            continue
+        name = LABEL_ENCODER.inverse_transform([idx])[0]
+        meta = DISEASE_META.get(name, {})
+        results.append({
+            "disease": {
+                "name": name,
+                "symptoms": meta.get("symptoms", []),
+                "description": meta.get("description", ""),
+                "severity": meta.get("severity", ""),
+                "prevention": meta.get("prevention", []),
+            },
+            "confidence": round(prob * 100),
+        })
+    return results
+
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 class PredictRequest(BaseModel):
     symptoms: list[str]
 
+
 @app.get("/")
 def home():
     return {"status": "running"}
 
+
 @app.get("/diseases")
 def get_diseases():
-    return {"diseases": DISEASES}
+    return {"diseases": list(DISEASE_META.values())}
+
 
 @app.get("/symptoms")
 def get_symptoms():
-    all_symptoms: set[str] = set()
-    for disease in DISEASES:
-        for symptom in disease["symptoms"]:
-            all_symptoms.add(symptom)
-    for canonical in SYNONYMS.values():
-        all_symptoms.add(canonical)
+    all_symptoms = {col.strip().lower() for col in SYMPTOM_COLS}
+    all_symptoms |= set(SYNONYMS.keys())
     return {"symptoms": sorted(all_symptoms)}
+
 
 @app.post("/predict")
 def predict(data: PredictRequest):
