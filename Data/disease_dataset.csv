@@ -1,0 +1,13 @@
+name,description,severity,prevention,blurred vision,body pain,chest pain,chills,cough,dizziness,excessive thirst,fatigue,fever,frequent urination,headache,joint pain,nausea,night sweats,rash,runny nose,sensitivity to light,shortness of breath,sneezing,sweating,weight loss,wheezing
+Influenza,A contagious respiratory illness caused by influenza viruses.,Moderate,Annual flu vaccine|Frequent hand washing|Rest and hydration,0,1,0,1,1,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0,0,0
+Malaria,A serious mosquito-borne disease caused by Plasmodium parasites.,High,Use mosquito nets|Antimalarial medication|Avoid stagnant water,0,0,0,1,0,0,0,1,1,0,1,0,1,0,0,0,0,0,0,1,0,0
+Dengue,A mosquito-borne viral infection causing severe flu-like illness.,High,Eliminate standing water|Use repellents|Wear long sleeves,0,1,0,0,0,0,0,0,1,0,1,1,1,0,1,0,0,0,0,0,0,0
+Diabetes,A chronic condition where the body cannot properly regulate blood sugar levels.,High,Healthy diet|Regular exercise|Weight management,1,0,0,0,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0,0,1,0
+Tuberculosis,A serious bacterial infection primarily affecting the lungs.,High,BCG vaccination|Good ventilation|Avoid prolonged exposure,0,0,1,0,1,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,1,0
+Asthma,A chronic respiratory condition causing airway inflammation and narrowing.,Moderate,Avoid triggers|Use prescribed inhalers|Monitor air quality,0,0,1,0,1,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,1
+Typhoid,A bacterial infection caused by Salmonella Typhi spread through contaminated food and water.,High,Safe drinking water|Typhoid vaccination|Strict food hygiene,0,1,0,0,0,0,0,1,1,0,1,0,1,0,0,0,0,0,0,0,1,0
+Common Cold,A mild viral infection of the upper respiratory tract.,Low,Wash hands frequently|Avoid close contact with sick people|Stay hydrated,0,0,0,0,1,0,0,1,1,0,1,0,0,0,0,1,0,0,1,0,0,0
+Migraine,A neurological disorder causing recurrent severe headaches often with nausea.,Moderate,Regular sleep schedule|Stay hydrated|Identify and avoid personal triggers,0,0,0,0,0,1,0,1,0,0,1,0,1,0,0,0,1,0,0,0,0,0
+Pneumonia,An infection that inflames air sacs in one or both lungs.,High,Pneumococcal vaccination|Avoid smoking|Wash hands regularly,0,0,1,1,1,0,0,1,1,0,0,0,0,0,0,0,0,1,0,0,0,0
+Hypertension,A chronic condition where blood pressure in the arteries is persistently elevated.,High,Reduce salt intake|Regular exercise|Limit alcohol and quit smoking,0,0,1,0,0,1,0,1,0,0,1,0,0,0,0,0,0,1,0,0,0,0
+Anemia,A condition where you lack enough healthy red blood cells to carry oxygen.,Moderate,Iron-rich diet|Vitamin B12 supplements|Regular health checkups,0,0,0,0,0,1,0,1,0,0,1,0,0,0,0,0,0,1,0,0,1,0
