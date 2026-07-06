@@ -2,9 +2,7 @@ import subprocess
 import sys
 import os
 
-# Project root — assumes main.py lives alongside Data/, training/, and api/
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATASET_PATH = os.path.join(BASE_DIR, "Data", "disease_dataset.csv")
 
 
 def run_step(label: str, cmd: list[str]) -> None:
@@ -18,21 +16,18 @@ def run_step(label: str, cmd: list[str]) -> None:
 
 
 def main() -> None:
-    # Dataset is added manually — no generation step here.
-    if not os.path.isfile(DATASET_PATH):
-        print(f"❌ Dataset not found at: {DATASET_PATH}")
-        print("   Add your disease_dataset.csv there before running main.py.")
-        sys.exit(1)
+    # 1. Generate the CSV from disease definitions
+    run_step("Step 1 — Generate dataset CSV", [sys.executable, "disease_data.py"])
 
-    # 1. Train the model
-    run_step("Step 1 — Train model", [sys.executable, "training/train.py"])
+    # 2. Train the model on the generated CSV
+    run_step("Step 2 — Train model", [sys.executable, "training/train.py"])
 
-    # 2. Test the model
-    run_step("Step 2 — Test model", [sys.executable, "training/test.py"])
+    # 3. Test the trained model
+    run_step("Step 3 — Test model", [sys.executable, "training/test.py"])
 
     print("\n✅ Pipeline complete. Starting API server…\n")
 
-    # 3. Start the FastAPI backend
+    # 4. Start the FastAPI backend
     subprocess.run(
         [
             sys.executable, "-m", "uvicorn",
